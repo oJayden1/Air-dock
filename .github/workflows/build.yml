@@ -4,10 +4,21 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      target:
+        description: "Which platform(s) to build"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - windows
+          - android
 
 jobs:
   build-windows:
     name: Build Windows (.exe / .msi)
+    if: (github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'windows') && !contains(github.event.head_commit.message, '[skip windows]')
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -59,6 +70,7 @@ jobs:
 
   build-android:
     name: Build Android (.apk)
+    if: (github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'android') && !contains(github.event.head_commit.message, '[skip android]')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

@@ -2,11 +2,10 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 
-use air_dock_core::protocol::{DEFAULT_FILE_CHUNK_SIZE as _};
 use air_dock_core::scrcpy_protocol::{
     serialize_scrcpy_control, MirrorInputEvent, ScrcpyFrameHeader, VideoCodec,
 };
-use futures_util::{SinkExt, StreamExt};
+use futures_util::SinkExt;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

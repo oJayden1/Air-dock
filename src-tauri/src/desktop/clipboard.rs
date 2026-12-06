@@ -135,7 +135,7 @@ fn write_win32_clipboard_text(text: &str) -> Result<(), String> {
             }
             std::ptr::copy_nonoverlapping(wide.as_ptr(), ptr, wide.len());
             let _ = GlobalUnlock(hmem);
-            SetClipboardData(CF_UNICODETEXT, Some(HANDLE(hmem.0)))
+            SetClipboardData(CF_UNICODETEXT, HANDLE(hmem.0))
                 .map_err(|e| format!("SetClipboardData failed: {e}"))?;
             Ok(())
         })();
