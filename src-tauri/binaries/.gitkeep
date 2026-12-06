@@ -1,2 +1,0 @@
-# Placeholder so Tauri resource glob `binaries/*` always resolves cleanly.
-# CI downloads adb.exe, AdbWinApi.dll, AdbWinUsbApi.dll, and scrcpy-server here.

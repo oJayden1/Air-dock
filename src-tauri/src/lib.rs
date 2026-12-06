@@ -14,7 +14,9 @@ use protocol::{
     PairResultPayload, TransportKind, DEFAULT_FILE_CHUNK_SIZE,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{Manager, State};
+#[cfg(desktop)]
+use tauri::Manager;
+use tauri::State;
 use tls::is_valid_six_digit_pin;
 use transfer::chunk_bytes;
 use uuid::Uuid;

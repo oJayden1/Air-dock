@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.MediaCodec
@@ -15,19 +16,25 @@ import android.media.MediaFormat
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.view.Surface
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * App-to-app MediaProjection + MediaCodec (H.264) screen capture service.
- * Streams encoded H.264 frames directly over the paired LAN WebSocket (zero ADB).
+ * App-to-app MediaProjection + hardware MediaCodec (H.264) screen capture service.
+ * Follows Android 14/15 foreground service rules:
+ * 1. User grants MediaProjection consent via createScreenCaptureIntent() first.
+ * 2. Service calls startForeground(..., FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION).
+ * 3. Calls getMediaProjection(), registers MediaProjection.Callback, then creates VirtualDisplay.
  */
 class ScreenStreamService : Service() {
 
     private var mediaProjection: MediaProjection? = null
+    private var projectionCallback: MediaProjection.Callback? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var mediaCodec: MediaCodec? = null
     private var inputSurface: Surface? = null
@@ -46,8 +53,6 @@ class ScreenStreamService : Service() {
             return START_NOT_STICKY
         }
 
-        startForeground(NOTIFICATION_ID, buildNotification())
-
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
             ?: Activity.RESULT_CANCELED
         val data: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -57,10 +62,24 @@ class ScreenStreamService : Service() {
             intent?.getParcelableExtra(EXTRA_RESULT_DATA)
         }
 
-        if (resultCode == Activity.RESULT_OK && data != null) {
-            startStreaming(resultCode, data)
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            stopSelf()
+            return START_NOT_STICKY
         }
 
+        // Android 14/15 requires calling startForeground with FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        // before calling MediaProjectionManager.getMediaProjection().
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                buildNotification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, buildNotification())
+        }
+
+        startStreaming(resultCode, data)
         return START_NOT_STICKY
     }
 
@@ -77,6 +96,17 @@ class ScreenStreamService : Service() {
         val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val projection = mpm.getMediaProjection(resultCode, data)
         mediaProjection = projection
+
+        // Android 14+ requires registering a MediaProjection.Callback before createVirtualDisplay()
+        val cb = object : MediaProjection.Callback() {
+            override fun onStop() {
+                stopStreaming()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
+        projectionCallback = cb
+        projection.registerCallback(cb, Handler(Looper.getMainLooper()))
 
         val width = 720
         val height = 1600
@@ -151,10 +181,14 @@ class ScreenStreamService : Service() {
         try { mediaCodec?.stop() } catch (_: Exception) {}
         try { mediaCodec?.release() } catch (_: Exception) {}
         try { inputSurface?.release() } catch (_: Exception) {}
+        try {
+            projectionCallback?.let { mediaProjection?.unregisterCallback(it) }
+        } catch (_: Exception) {}
         try { mediaProjection?.stop() } catch (_: Exception) {}
         virtualDisplay = null
         mediaCodec = null
         inputSurface = null
+        projectionCallback = null
         mediaProjection = null
     }
 
