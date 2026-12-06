@@ -26,6 +26,16 @@ export interface LocalEndpoint {
   port: number;
 }
 
+export interface IncomingPairRequest {
+  sessionId: string;
+  fromDeviceId: string;
+  fromName: string;
+  fromHost: string;
+  fromPlatform: DevicePlatform;
+  pin: string;
+  expiresAtMs: number;
+}
+
 export interface PeerDevice {
   deviceId: string;
   name: string;
@@ -73,6 +83,7 @@ export type TransportEvent =
   | { kind: "device_discovered"; device: PeerDevice }
   | { kind: "device_updated"; device: PeerDevice }
   | { kind: "pair_challenge"; challenge: PairChallengePayload; mockPin?: string }
+  | { kind: "incoming_pair_request"; request: IncomingPairRequest }
   | { kind: "pair_result"; result: PairResultPayload }
   | { kind: "clipboard_received"; item: ClipboardSyncPayload }
   | { kind: "notification_received"; item: NotificationPushPayload }
@@ -94,6 +105,7 @@ export interface TransportAdapter {
   subscribe(handler: TransportEventHandler): () => void;
   requestPair(deviceId: string): Promise<void>;
   submitPin(deviceId: string, sessionId: string, pin: string): Promise<void>;
+  respondIncomingPair(sessionId: string, accept: boolean): Promise<void>;
   unpair(deviceId: string): Promise<void>;
   sendClipboard(targetDeviceId: string, text: string): Promise<void>;
   broadcastClipboard(text: string): Promise<void>;
@@ -142,6 +154,12 @@ export class TauriTransport implements TransportAdapter {
     const unlistenDevice = await listen<PeerDevice>("airdock://device-discovered", (e) => {
       this.emit({ kind: "device_discovered", device: e.payload });
     });
+    const unlistenIncomingPair = await listen<IncomingPairRequest>(
+      "airdock://incoming-pair-request",
+      (e) => {
+        this.emit({ kind: "incoming_pair_request", request: e.payload });
+      }
+    );
     const unlistenPair = await listen<PairResultPayload>("airdock://pair-result", (e) => {
       this.emit({ kind: "pair_result", result: e.payload });
     });
@@ -151,8 +169,21 @@ export class TauriTransport implements TransportAdapter {
     const unlistenNotif = await listen<NotificationPushPayload>("airdock://notification", (e) => {
       this.emit({ kind: "notification_received", item: e.payload });
     });
+    const unlistenLog = await listen<{ level: "info" | "warn" | "error"; message: string }>(
+      "airdock://log",
+      (e) => {
+        this.emit({ kind: "log", level: e.payload.level, message: e.payload.message });
+      }
+    );
 
-    this.unlistenFns.push(unlistenDevice, unlistenPair, unlistenClip, unlistenNotif);
+    this.unlistenFns.push(
+      unlistenDevice,
+      unlistenIncomingPair,
+      unlistenPair,
+      unlistenClip,
+      unlistenNotif,
+      unlistenLog
+    );
 
     const devices = await invoke<PeerDevice[]>("get_local_devices");
     for (const device of devices) {
@@ -169,8 +200,16 @@ export class TauriTransport implements TransportAdapter {
 
   async requestPair(deviceId: string): Promise<void> {
     const { invoke } = await import("@tauri-apps/api/core");
-    const challenge = await invoke<PairChallengePayload>("start_pairing", { deviceId });
-    this.emit({ kind: "pair_challenge", challenge });
+    try {
+      const challenge = await invoke<PairChallengePayload>("start_pairing", { deviceId });
+      this.emit({ kind: "pair_challenge", challenge });
+    } catch (err) {
+      this.emit({
+        kind: "log",
+        level: "error",
+        message: `Pairing request failed: ${String(err)}`,
+      });
+    }
   }
 
   async submitPin(deviceId: string, sessionId: string, pin: string): Promise<void> {
@@ -181,6 +220,11 @@ export class TauriTransport implements TransportAdapter {
       pin,
     });
     this.emit({ kind: "pair_result", result });
+  }
+
+  async respondIncomingPair(sessionId: string, accept: boolean): Promise<void> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("respond_incoming_pair", { sessionId, accept });
   }
 
   async unpair(deviceId: string): Promise<void> {

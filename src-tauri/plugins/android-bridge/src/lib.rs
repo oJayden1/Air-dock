@@ -1,10 +1,19 @@
 use serde::{Deserialize, Serialize};
 use tauri::{
     plugin::{Builder, TauriPlugin},
-    Runtime,
+    AppHandle, Runtime,
 };
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg(target_os = "android")]
+use tauri::{plugin::PluginHandle, Manager};
+
+#[cfg(target_os = "android")]
+const PLUGIN_IDENTIFIER: &str = "com.airdock.bridge";
+
+#[cfg(target_os = "android")]
+pub struct AndroidBridge<R: Runtime>(pub PluginHandle<R>);
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AndroidBridgeStatus {
     pub available: bool,
@@ -16,50 +25,88 @@ pub struct AndroidBridgeStatus {
     pub accessibility_enabled: bool,
 }
 
-#[tauri::command]
-fn get_android_bridge_status() -> AndroidBridgeStatus {
+pub async fn get_status<R: Runtime>(app: &AppHandle<R>) -> AndroidBridgeStatus {
     #[cfg(target_os = "android")]
     {
+        if let Some(bridge) = app.try_state::<AndroidBridge<R>>() {
+            if let Ok(status) = bridge
+                .0
+                .run_mobile_plugin_async::<AndroidBridgeStatus>("getServiceStatus", ())
+                .await
+            {
+                return status;
+            }
+        }
         AndroidBridgeStatus {
             available: true,
-            foreground_service_running: false,
-            notification_listener_enabled: false,
-            dnd_override_granted: false,
-            phone_state_granted: false,
-            post_notifications_granted: false,
-            accessibility_enabled: false,
+            ..Default::default()
         }
     }
     #[cfg(not(target_os = "android"))]
     {
-        AndroidBridgeStatus {
-            available: false,
-            foreground_service_running: false,
-            notification_listener_enabled: false,
-            dnd_override_granted: false,
-            phone_state_granted: false,
-            post_notifications_granted: false,
-            accessibility_enabled: false,
-        }
+        let _ = app;
+        AndroidBridgeStatus::default()
     }
 }
 
-#[tauri::command]
-fn open_android_permission_settings(_permission: String) -> Result<(), String> {
-    Ok(())
+pub async fn open_permission_settings<R: Runtime>(
+    app: &AppHandle<R>,
+    permission: String,
+) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        if let Some(bridge) = app.try_state::<AndroidBridge<R>>() {
+            bridge
+                .0
+                .run_mobile_plugin_async::<serde_json::Value>(
+                    "openPermissionSettings",
+                    serde_json::json!({ "permission": permission }),
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, permission);
+        Ok(())
+    }
 }
 
-#[tauri::command]
-fn start_android_foreground_service() -> Result<bool, String> {
-    Ok(cfg!(target_os = "android"))
+pub async fn start_foreground_service<R: Runtime>(app: &AppHandle<R>) -> Result<bool, String> {
+    #[cfg(target_os = "android")]
+    {
+        if let Some(bridge) = app.try_state::<AndroidBridge<R>>() {
+            let res = bridge
+                .0
+                .run_mobile_plugin_async::<serde_json::Value>("startForegroundService", ())
+                .await
+                .map_err(|e| e.to_string())?;
+            return Ok(res
+                .get("running")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true));
+        }
+        Ok(false)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(false)
+    }
 }
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("android-bridge")
-        .invoke_handler(tauri::generate_handler![
-            get_android_bridge_status,
-            open_android_permission_settings,
-            start_android_foreground_service,
-        ])
+        .setup(|app, api| {
+            #[cfg(target_os = "android")]
+            {
+                let handle = api.register_android_plugin(PLUGIN_IDENTIFIER, "AirDockBridgePlugin")?;
+                app.manage(AndroidBridge(handle));
+            }
+            let _ = (app, api);
+            Ok(())
+        })
         .build()
 }

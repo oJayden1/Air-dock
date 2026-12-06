@@ -9,15 +9,18 @@ pub use air_dock_core::{protocol, tls, transfer};
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use air_dock_android_bridge::AndroidBridgeStatus;
+use futures_util::{SinkExt, StreamExt};
 use protocol::{
     BatteryTelemetryPayload, Capability, DevicePlatform, MediaAction, PairChallengePayload,
-    PairResultPayload, TransportKind, DEFAULT_FILE_CHUNK_SIZE,
+    PairRequestPayload, PairResultPayload, PairVerifyPayload, ProtocolMessage, TransportKind,
+    DEFAULT_FILE_CHUNK_SIZE,
 };
 use serde::{Deserialize, Serialize};
-#[cfg(desktop)]
-use tauri::Manager;
-use tauri::State;
+use tauri::{AppHandle, Emitter, Manager, State};
 use tls::is_valid_six_digit_pin;
+use tokio::net::TcpStream;
+use tokio_tungstenite::{connect_async, tungstenite::Message, MaybeTlsStream, WebSocketStream};
 use transfer::chunk_bytes;
 use uuid::Uuid;
 
@@ -51,15 +54,41 @@ pub struct PeerDeviceDto {
     pub battery: Option<BatteryTelemetryPayload>,
 }
 
+#[derive(Debug, Clone)]
+pub struct PendingPairSession {
+    pub device_id: String,
+    pub pin: String,
+    pub name: String,
+    pub host: String,
+    pub platform: DevicePlatform,
+    pub cert_fingerprint: String,
+    pub accepted_by_user: bool,
+}
+
+type OutboundWs = WebSocketStream<MaybeTlsStream<TcpStream>>;
+
 pub struct AppState {
     pub local_device_id: String,
+    pub local_device_name: String,
     pub cert_fingerprint: String,
-    pub pending_pins: Mutex<HashMap<String, (String, String)>>,
+    pub pending_pins: Mutex<HashMap<String, PendingPairSession>>,
+    pub outbound_pair_sockets: tokio::sync::Mutex<HashMap<String, OutboundWs>>,
     pub devices: Mutex<Vec<PeerDeviceDto>>,
     #[cfg(desktop)]
     pub clipboard_bridge: WindowsClipboardBridge,
     #[cfg(desktop)]
     pub scrcpy_manager: ScrcpyManager,
+}
+
+fn local_platform() -> DevicePlatform {
+    #[cfg(target_os = "android")]
+    {
+        DevicePlatform::Android
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        DevicePlatform::Windows
+    }
 }
 
 #[tauri::command]
@@ -68,25 +97,51 @@ fn get_local_devices(state: State<'_, AppState>) -> Vec<PeerDeviceDto> {
 }
 
 #[tauri::command]
-fn start_pairing(
+async fn start_pairing(
     device_id: String,
     state: State<'_, AppState>,
 ) -> Result<PairChallengePayload, String> {
-    let session_id = Uuid::new_v4().to_string();
-    let pin = "482910".to_string();
-    if let Ok(mut map) = state.pending_pins.lock() {
-        map.insert(session_id.clone(), (device_id.clone(), pin));
+    let peer = state
+        .devices
+        .lock()
+        .ok()
+        .and_then(|list| list.iter().find(|d| d.device_id == device_id).cloned())
+        .ok_or_else(|| format!("Unknown device: {device_id}"))?;
+
+    let ws_url = format!("ws://{}:{}", peer.host, peer.port);
+    let (mut ws, _) = connect_async(&ws_url)
+        .await
+        .map_err(|e| format!("Failed to connect to {ws_url}: {e}"))?;
+
+    let req = ProtocolMessage::PairRequest(PairRequestPayload {
+        from_device_id: state.local_device_id.clone(),
+        from_name: state.local_device_name.clone(),
+        from_platform: local_platform(),
+        cert_fingerprint: state.cert_fingerprint.clone(),
+    });
+    let json = serde_json::to_string(&req).map_err(|e| e.to_string())?;
+    ws.send(Message::Text(json.into()))
+        .await
+        .map_err(|e| format!("Failed to send pair_request: {e}"))?;
+
+    while let Some(Ok(msg)) = ws.next().await {
+        if let Message::Text(txt) = msg {
+            if let Ok(ProtocolMessage::PairChallenge(challenge)) =
+                serde_json::from_str::<ProtocolMessage>(&txt)
+            {
+                let mut sockets = state.outbound_pair_sockets.lock().await;
+                sockets.insert(challenge.session_id.clone(), ws);
+                return Ok(challenge);
+            }
+        }
     }
-    Ok(PairChallengePayload {
-        session_id,
-        target_device_id: device_id,
-        pin_hint_length: 6,
-        expires_at_ms: 120_000,
-    })
+
+    Err(format!("Peer at {ws_url} closed connection before sending pair_challenge"))
 }
 
 #[tauri::command]
-fn verify_pairing_pin(
+async fn verify_pairing_pin(
+    app: AppHandle,
     device_id: String,
     session_id: String,
     pin: String,
@@ -102,28 +157,83 @@ fn verify_pairing_pin(
         });
     }
 
-    let accepted = state
-        .pending_pins
-        .lock()
-        .map(|mut map| {
-            map.get(&session_id)
-                .map(|(d, expected)| d == &device_id && expected == &pin)
-                .unwrap_or(false)
-                && map.remove(&session_id).is_some()
-        })
-        .unwrap_or(false);
+    let mut ws = {
+        let mut sockets = state.outbound_pair_sockets.lock().await;
+        sockets
+            .remove(&session_id)
+            .ok_or_else(|| "Pairing session socket expired or missing".to_string())?
+    };
 
-    Ok(PairResultPayload {
-        session_id,
-        device_id,
-        accepted,
-        reason: if accepted {
-            None
-        } else {
-            Some("Invalid PIN".into())
-        },
-        paired_at_ms: 0,
-    })
+    let verify_msg = ProtocolMessage::PairVerify(PairVerifyPayload {
+        session_id: session_id.clone(),
+        from_device_id: state.local_device_id.clone(),
+        pin: pin.trim().to_string(),
+    });
+    let json = serde_json::to_string(&verify_msg).map_err(|e| e.to_string())?;
+    ws.send(Message::Text(json.into()))
+        .await
+        .map_err(|e| format!("Failed to send pair_verify: {e}"))?;
+
+    while let Some(Ok(msg)) = ws.next().await {
+        if let Message::Text(txt) = msg {
+            if let Ok(ProtocolMessage::PairResult(mut result)) =
+                serde_json::from_str::<ProtocolMessage>(&txt)
+            {
+                result.device_id = device_id.clone();
+                if result.accepted {
+                    if let Ok(mut list) = state.devices.lock() {
+                        if let Some(peer) = list.iter_mut().find(|d| d.device_id == device_id) {
+                            peer.paired = true;
+                            peer.connected = true;
+                            let _ = app.emit("airdock://device-discovered", peer.clone());
+                        }
+                    }
+                } else {
+                    // Keep socket open so the user can retry the 6-digit PIN without restarting
+                    let mut sockets = state.outbound_pair_sockets.lock().await;
+                    sockets.insert(session_id.clone(), ws);
+                }
+                return Ok(result);
+            }
+        }
+    }
+
+    Err("Peer closed connection during PIN verification".to_string())
+}
+
+#[tauri::command]
+fn respond_incoming_pair(
+    app: AppHandle,
+    session_id: String,
+    accept: bool,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    if let Ok(mut map) = state.pending_pins.lock() {
+        if accept {
+            if let Some(entry) = map.get_mut(&session_id) {
+                entry.accepted_by_user = true;
+                let _ = app.emit(
+                    "airdock://log",
+                    ws_server::TransportLogDto {
+                        level: "info".into(),
+                        message: format!(
+                            "Ready for {} ({}) to enter PIN {}.",
+                            entry.name, entry.host, entry.pin
+                        ),
+                    },
+                );
+            }
+        } else if let Some(entry) = map.remove(&session_id) {
+            let _ = app.emit(
+                "airdock://log",
+                ws_server::TransportLogDto {
+                    level: "info".into(),
+                    message: format!("Dismissed pairing request from {}.", entry.name),
+                },
+            );
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -242,6 +352,26 @@ fn connect_by_ip(
     Ok(peer)
 }
 
+// --- Android bridge permission/service commands ---
+
+#[tauri::command]
+async fn get_android_bridge_status(app: AppHandle) -> AndroidBridgeStatus {
+    air_dock_android_bridge::get_status(&app).await
+}
+
+#[tauri::command]
+async fn open_android_permission_settings(
+    app: AppHandle,
+    permission: String,
+) -> Result<(), String> {
+    air_dock_android_bridge::open_permission_settings(&app, permission).await
+}
+
+#[tauri::command]
+async fn start_android_foreground_service(app: AppHandle) -> Result<bool, String> {
+    air_dock_android_bridge::start_foreground_service(&app).await
+}
+
 // --- Desktop-only (Windows) commands: excluded from Android builds via #[cfg(desktop)] ---
 
 #[cfg(desktop)]
@@ -293,14 +423,20 @@ fn open_link_on_device(url: String) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let device_id = Uuid::new_v4().to_string();
+    let local_device_name = match local_platform() {
+        DevicePlatform::Android => "Android Device".to_string(),
+        DevicePlatform::Windows => "Windows PC".to_string(),
+    };
     let tls_id = tls::generate_local_tls_identity(&device_id)
         .map(|id| id.fingerprint)
         .unwrap_or_else(|_| "SHA256:LOCAL".to_string());
 
     let state = AppState {
         local_device_id: device_id,
+        local_device_name,
         cert_fingerprint: tls_id,
         pending_pins: Mutex::new(HashMap::new()),
+        outbound_pair_sockets: tokio::sync::Mutex::new(HashMap::new()),
         devices: Mutex::new(Vec::new()),
         #[cfg(desktop)]
         clipboard_bridge: WindowsClipboardBridge::new(),
@@ -312,13 +448,25 @@ pub fn run() {
         .manage(state)
         .plugin(air_dock_android_bridge::init())
         .setup(|app| {
+            let ws_app = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(err) = ws_server::run_local_ws_server(ws_app.clone(), 47821).await {
+                    let _ = ws_app.emit(
+                        "airdock://log",
+                        ws_server::TransportLogDto {
+                            level: "error".into(),
+                            message: err,
+                        },
+                    );
+                }
+            });
+
             #[cfg(desktop)]
             {
                 let handle = app.handle().clone();
                 let st = app.state::<AppState>();
                 st.clipboard_bridge.start_watcher(handle);
             }
-            let _ = app;
             Ok(())
         });
 
@@ -329,6 +477,7 @@ pub fn run() {
         connect_by_ip,
         start_pairing,
         verify_pairing_pin,
+        respond_incoming_pair,
         unpair_device,
         send_clipboard,
         dismiss_notification,
@@ -337,6 +486,9 @@ pub fn run() {
         send_media_control,
         send_file_bytes,
         respond_file_offer,
+        get_android_bridge_status,
+        open_android_permission_settings,
+        start_android_foreground_service,
         start_screen_mirror,
         send_mirror_input,
         write_local_clipboard,
@@ -352,6 +504,7 @@ pub fn run() {
         connect_by_ip,
         start_pairing,
         verify_pairing_pin,
+        respond_incoming_pair,
         unpair_device,
         send_clipboard,
         dismiss_notification,
@@ -360,6 +513,9 @@ pub fn run() {
         send_media_control,
         send_file_bytes,
         respond_file_offer,
+        get_android_bridge_status,
+        open_android_permission_settings,
+        start_android_foreground_service,
     ]);
 
     builder

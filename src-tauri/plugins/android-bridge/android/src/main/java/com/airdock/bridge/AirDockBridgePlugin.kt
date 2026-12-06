@@ -17,6 +17,7 @@ import android.os.Build
 import android.provider.Settings
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyManager
+import android.webkit.WebView
 import androidx.activity.result.ActivityResult
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -32,6 +33,7 @@ import app.tauri.plugin.Invoke
 class AirDockBridgePlugin(private val activity: Activity) : Plugin(activity) {
 
     private var lastClipboardText: String? = null
+    private var monitorsRegistered = false
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -53,9 +55,14 @@ class AirDockBridgePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    init {
+    override fun load(webView: WebView) {
+        super.load(webView)
         activeInstance = this
-        registerSystemMonitors()
+        NotificationChannels.registerAll(activity.applicationContext)
+        if (!monitorsRegistered) {
+            monitorsRegistered = true
+            registerSystemMonitors()
+        }
     }
 
     private fun registerSystemMonitors() {
@@ -187,11 +194,31 @@ class AirDockBridgePlugin(private val activity: Activity) : Plugin(activity) {
             }
             "post_notifications" -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    ActivityCompat.requestPermissions(
+                    val granted = ContextCompat.checkSelfPermission(
                         activity,
-                        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                        1002
-                    )
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!granted) {
+                        val prefs = activity.getSharedPreferences("airdock_perms", Context.MODE_PRIVATE)
+                        val previouslyAsked = prefs.getBoolean("asked_post_notifications", false)
+                        val shouldShowRationale = ActivityCompat.shouldShowRequestPermissionRationale(
+                            activity,
+                            Manifest.permission.POST_NOTIFICATIONS
+                        )
+                        if (previouslyAsked && !shouldShowRationale) {
+                            val settingsIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+                            }
+                            activity.startActivity(settingsIntent)
+                        } else {
+                            prefs.edit().putBoolean("asked_post_notifications", true).apply()
+                            ActivityCompat.requestPermissions(
+                                activity,
+                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                1002
+                            )
+                        }
+                    }
                 }
             }
             "media_storage" -> {

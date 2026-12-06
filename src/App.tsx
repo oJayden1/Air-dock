@@ -6,6 +6,7 @@ import {
   PhoneIncoming,
   Radio,
   Shield,
+  ShieldCheck,
   WifiOff,
 } from "lucide-react";
 import type {
@@ -17,6 +18,7 @@ import {
   isTauriRuntime,
   TauriTransport,
   type FileTransferItem,
+  type IncomingPairRequest,
   type LocalEndpoint,
   type PeerDevice,
   type TransportAdapter,
@@ -27,6 +29,7 @@ import { QuickShareZone } from "@/components/QuickShareZone";
 import { ClipboardNotificationPanel } from "@/components/ClipboardNotificationPanel";
 import { ScreenMirrorStage } from "@/components/ScreenMirrorStage";
 import { PinPairingModal } from "@/components/PinPairingModal";
+import { IncomingPairPinModal } from "@/components/IncomingPairPinModal";
 import {
   AndroidOnboardingCard,
   type AndroidPermissionStatus,
@@ -49,6 +52,7 @@ export function App() {
   const [notifications, setNotifications] = useState<NotificationPushPayload[]>([]);
   const [transfers, setTransfers] = useState<FileTransferItem[]>([]);
   const [pendingPair, setPendingPair] = useState<PendingPairState | null>(null);
+  const [incomingPair, setIncomingPair] = useState<IncomingPairRequest | null>(null);
   const [showAndroidOnboarding, setShowAndroidOnboarding] = useState<boolean>(false);
   const [androidPerms, setAndroidPerms] = useState<AndroidPermissionStatus>({
     foregroundServiceRunning: false,
@@ -130,9 +134,14 @@ export function App() {
           break;
         }
 
+        case "incoming_pair_request":
+          setIncomingPair(event.request);
+          break;
+
         case "pair_result":
           if (event.result.accepted) {
             setPendingPair(null);
+            setIncomingPair(null);
             setSelectedDeviceId(event.result.deviceId);
           } else {
             setPendingPair((prev) =>
@@ -181,6 +190,32 @@ export function App() {
       void adapter.stop();
     };
   }, [mockMode]);
+
+  const refreshAndroidStatus = async () => {
+    if (!isTauriRuntime() || !isAndroidHost) return;
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      const st = await invoke<AndroidPermissionStatus>("get_android_bridge_status");
+      setAndroidPerms({
+        foregroundServiceRunning: st.foregroundServiceRunning,
+        notificationListenerEnabled: st.notificationListenerEnabled,
+        accessibilityEnabled: st.accessibilityEnabled,
+        dndOverrideGranted: st.dndOverrideGranted,
+        phoneStateGranted: st.phoneStateGranted,
+        postNotificationsGranted: st.postNotificationsGranted,
+      });
+    } catch {
+      // Ignore outside native Android
+    }
+  };
+
+  useEffect(() => {
+    if (!isTauriRuntime() || !isAndroidHost) return;
+    void refreshAndroidStatus();
+    const onFocus = () => void refreshAndroidStatus();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [isAndroidHost]);
 
   const pairedDevices = useMemo(() => devices.filter((d) => d.paired), [devices]);
   const selectedDevice = useMemo(
@@ -273,6 +308,14 @@ export function App() {
               </button>
               <button
                 type="button"
+                onClick={() => mockRef.current?.simulateIncomingPairRequest()}
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
+              >
+                <ShieldCheck className="h-3 w-3 text-emerald-400" />
+                Incoming Pair
+              </button>
+              <button
+                type="button"
                 onClick={() => setShowAndroidOnboarding((v) => !v)}
                 className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
               >
@@ -336,24 +379,42 @@ export function App() {
             <AndroidOnboardingCard
               status={androidPerms}
               onStartForegroundService={() => {
-                setAndroidPerms((p) => ({ ...p, foregroundServiceRunning: true }));
-                setStatusLine("Android foreground sync service started.");
+                if (isTauriRuntime() && isAndroidHost) {
+                  void import("@tauri-apps/api/core").then(({ invoke }) =>
+                    invoke("start_android_foreground_service")
+                      .then(() => refreshAndroidStatus())
+                      .catch((e) => setStatusLine(String(e)))
+                  );
+                } else {
+                  setAndroidPerms((p) => ({ ...p, foregroundServiceRunning: true }));
+                  setStatusLine("Android foreground sync service started.");
+                }
               }}
               onGrantPermission={(perm) => {
-                setAndroidPerms((p) => ({
-                  ...p,
-                  notificationListenerEnabled:
-                    perm === "notification_listener" ? true : p.notificationListenerEnabled,
-                  accessibilityEnabled:
-                    perm === "accessibility" ? true : p.accessibilityEnabled,
-                  dndOverrideGranted:
-                    perm === "dnd_policy" ? true : p.dndOverrideGranted,
-                  phoneStateGranted:
-                    perm === "phone_state" ? true : p.phoneStateGranted,
-                  postNotificationsGranted:
-                    perm === "post_notifications" ? true : p.postNotificationsGranted,
-                }));
-                setStatusLine(`Granted Android permission: ${perm}`);
+                if (isTauriRuntime() && isAndroidHost) {
+                  void import("@tauri-apps/api/core").then(({ invoke }) =>
+                    invoke("open_android_permission_settings", { permission: perm })
+                      .then(() => {
+                        setTimeout(() => void refreshAndroidStatus(), 800);
+                      })
+                      .catch((e) => setStatusLine(String(e)))
+                  );
+                } else {
+                  setAndroidPerms((p) => ({
+                    ...p,
+                    notificationListenerEnabled:
+                      perm === "notification_listener" ? true : p.notificationListenerEnabled,
+                    accessibilityEnabled:
+                      perm === "accessibility" ? true : p.accessibilityEnabled,
+                    dndOverrideGranted:
+                      perm === "dnd_policy" ? true : p.dndOverrideGranted,
+                    phoneStateGranted:
+                      perm === "phone_state" ? true : p.phoneStateGranted,
+                    postNotificationsGranted:
+                      perm === "post_notifications" ? true : p.postNotificationsGranted,
+                  }));
+                  setStatusLine(`Granted Android permission: ${perm}`);
+                }
               }}
               onDismiss={
                 !isAndroidHost ? () => setShowAndroidOnboarding(false) : undefined
@@ -444,6 +505,20 @@ export function App() {
             void transportRef.current?.submitPin(deviceId, sessionId, pin)
           }
           onCancel={() => setPendingPair(null)}
+        />
+      )}
+
+      {incomingPair && (
+        <IncomingPairPinModal
+          request={incomingPair}
+          onAccept={(sessionId) => {
+            void transportRef.current?.respondIncomingPair(sessionId, true);
+            setIncomingPair(null);
+          }}
+          onDismiss={(sessionId) => {
+            void transportRef.current?.respondIncomingPair(sessionId, false);
+            setIncomingPair(null);
+          }}
         />
       )}
     </div>

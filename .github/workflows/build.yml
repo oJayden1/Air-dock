@@ -97,6 +97,13 @@ jobs:
       - name: Initialize Tauri Android project
         run: npx tauri android init --ci || true
 
+      - name: Ensure AndroidManifest.xml includes POST_NOTIFICATIONS
+        run: |
+          MANIFEST="src-tauri/gen/android/app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ] && ! grep -q "android.permission.POST_NOTIFICATIONS" "$MANIFEST"; then
+            sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application|' "$MANIFEST"
+          fi
+
       - name: Build Tauri Android APK
         run: npm run tauri android build -- --apk --debug
 

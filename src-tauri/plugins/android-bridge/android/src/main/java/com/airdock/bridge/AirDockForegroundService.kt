@@ -77,18 +77,7 @@ class AirDockForegroundService : Service() {
     }
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Air-dock Local Sync",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Keeps offline Wi-Fi/USB device pairing active"
-                setShowBadge(false)
-            }
-            val nm = getSystemService(NotificationManager::class.java)
-            nm?.createNotificationChannel(channel)
-        }
+        NotificationChannels.registerAll(this)
     }
 
     private fun buildStatusNotification(): Notification {
@@ -125,7 +114,7 @@ class AirDockForegroundService : Service() {
     }
 
     companion object {
-        const val CHANNEL_ID = "airdock_local_sync"
+        const val CHANNEL_ID = NotificationChannels.SYNC_CHANNEL_ID
         const val NOTIFICATION_ID = 47821
         const val ACTION_STOP = "com.airdock.bridge.STOP_FOREGROUND"
     }

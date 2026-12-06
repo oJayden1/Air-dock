@@ -28,6 +28,11 @@
         android:maxSdkVersion="32" />
 
     <application>
+        <provider
+            android:name="com.airdock.bridge.AirDockInitProvider"
+            android:authorities="${applicationId}.airdock.init"
+            android:exported="false" />
+
         <service
             android:name="com.airdock.bridge.AirDockForegroundService"
             android:enabled="true"

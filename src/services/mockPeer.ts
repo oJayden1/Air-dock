@@ -247,6 +247,50 @@ export class LoopbackMockTransport implements TransportAdapter {
     });
   }
 
+  async respondIncomingPair(sessionId: string, accept: boolean): Promise<void> {
+    const pending = this.pendingPins.get(sessionId);
+    if (!pending) {
+      this.emit({
+        kind: "log",
+        level: "info",
+        message: accept ? "Incoming pair request accepted." : "Incoming pair request dismissed.",
+      });
+      return;
+    }
+
+    if (!accept) {
+      this.pendingPins.delete(sessionId);
+      this.emit({
+        kind: "log",
+        level: "info",
+        message: `Dismissed incoming pairing request (${sessionId}).`,
+      });
+      return;
+    }
+
+    const dev = this.devices.get(pending.deviceId);
+    if (dev) {
+      dev.paired = true;
+      dev.connected = true;
+      this.emit({ kind: "device_updated", device: { ...dev } });
+      this.emit({
+        kind: "pair_result",
+        result: {
+          sessionId,
+          deviceId: dev.deviceId,
+          accepted: true,
+          pairedAtMs: Date.now(),
+        },
+      });
+      this.emit({
+        kind: "log",
+        level: "info",
+        message: `Paired with ${dev.name} (${dev.host}) using PIN ${pending.pin}.`,
+      });
+    }
+    this.pendingPins.delete(sessionId);
+  }
+
   async unpair(deviceId: string): Promise<void> {
     const dev = this.devices.get(deviceId);
     if (!dev) return;
@@ -564,6 +608,31 @@ export class LoopbackMockTransport implements TransportAdapter {
   }
 
   // --- Helpers for live browser preview testing ---
+
+  simulateIncomingPairRequest(peerId = "mock-pixel-9"): void {
+    const dev = this.devices.get(peerId);
+    const sessionId = makeId("inpair");
+    const pin = String(Math.floor(100000 + Math.random() * 900000));
+    this.pendingPins.set(sessionId, { deviceId: peerId, pin });
+
+    this.emit({
+      kind: "incoming_pair_request",
+      request: {
+        sessionId,
+        fromDeviceId: peerId,
+        fromName: dev?.name ?? "Pixel 9 Pro (Mock Peer)",
+        fromHost: dev?.host ?? "192.168.1.42",
+        fromPlatform: dev?.platform ?? "android",
+        pin,
+        expiresAtMs: Date.now() + 120_000,
+      },
+    });
+    this.emit({
+      kind: "log",
+      level: "info",
+      message: `Incoming pair request from ${dev?.name ?? "Pixel 9 Pro"} (${dev?.host ?? "192.168.1.42"}). PIN: ${pin}`,
+    });
+  }
 
   simulateIncomingNotification(peerId = "mock-pixel-9"): void {
     const samples = [
