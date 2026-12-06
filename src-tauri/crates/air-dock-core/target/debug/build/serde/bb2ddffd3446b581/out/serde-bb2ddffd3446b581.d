@@ -1,0 +1,14 @@
+/home/antigravity/oJayden1/Air-dock/src-tauri/crates/air-dock-core/target/debug/build/serde/bb2ddffd3446b581/out/serde-bb2ddffd3446b581.d: /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /home/antigravity/oJayden1/Air-dock/src-tauri/crates/air-dock-core/target/debug/build/serde/50f2385af70771cf/out/private.rs
+
+/home/antigravity/oJayden1/Air-dock/src-tauri/crates/air-dock-core/target/debug/build/serde/bb2ddffd3446b581/out/libserde-bb2ddffd3446b581.rlib: /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /home/antigravity/oJayden1/Air-dock/src-tauri/crates/air-dock-core/target/debug/build/serde/50f2385af70771cf/out/private.rs
+
+/home/antigravity/oJayden1/Air-dock/src-tauri/crates/air-dock-core/target/debug/build/serde/bb2ddffd3446b581/out/libserde-bb2ddffd3446b581.rmeta: /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /home/antigravity/oJayden1/Air-dock/src-tauri/crates/air-dock-core/target/debug/build/serde/50f2385af70771cf/out/private.rs
+
+/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs:
+/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs:
+/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs:
+/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs:
+/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs:
+/home/antigravity/oJayden1/Air-dock/src-tauri/crates/air-dock-core/target/debug/build/serde/50f2385af70771cf/out/private.rs:
+
+# env-dep:OUT_DIR=/home/antigravity/oJayden1/Air-dock/src-tauri/crates/air-dock-core/target/debug/build/serde/50f2385af70771cf/out

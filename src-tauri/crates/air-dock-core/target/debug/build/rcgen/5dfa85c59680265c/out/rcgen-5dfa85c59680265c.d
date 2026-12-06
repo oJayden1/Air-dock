@@ -1,0 +1,14 @@
+/home/antigravity/oJayden1/Air-dock/src-tauri/crates/air-dock-core/target/debug/build/rcgen/5dfa85c59680265c/out/rcgen-5dfa85c59680265c.d: /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/lib.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/certificate.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/crl.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/csr.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/error.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/key_pair.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/oid.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/ring_like.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/sign_algo.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/string_types.rs
+
+/home/antigravity/oJayden1/Air-dock/src-tauri/crates/air-dock-core/target/debug/build/rcgen/5dfa85c59680265c/out/librcgen-5dfa85c59680265c.rmeta: /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/lib.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/certificate.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/crl.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/csr.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/error.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/key_pair.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/oid.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/ring_like.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/sign_algo.rs /opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/string_types.rs
+
+/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/lib.rs:
+/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/certificate.rs:
+/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/crl.rs:
+/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/csr.rs:
+/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/error.rs:
+/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/key_pair.rs:
+/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/oid.rs:
+/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/ring_like.rs:
+/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/sign_algo.rs:
+/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rcgen-0.13.2/src/string_types.rs:
