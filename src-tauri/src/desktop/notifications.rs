@@ -33,7 +33,7 @@ fn show_winrt_toast(app: &AppHandle, notif: &NotificationPushPayload) -> Result<
     use std::time::{SystemTime, UNIX_EPOCH};
     use windows::core::{HSTRING, Interface};
     use windows::Data::Xml::Dom::XmlDocument;
-    use windows::Foundation::TypedEventHandler;
+    use windows::Foundation::{IPropertyValue, TypedEventHandler};
     use windows::UI::Notifications::{
         ToastActivatedEventArgs, ToastNotification, ToastNotificationManager,
     };
@@ -81,19 +81,23 @@ fn show_winrt_toast(app: &AppHandle, notif: &NotificationPushPayload) -> Result<
                     if let Ok(activated) = insp.cast::<ToastActivatedEventArgs>() {
                         if let Ok(inputs) = activated.UserInput() {
                             if let Ok(val) = inputs.Lookup(&HSTRING::from("replyText")) {
-                                let reply_text = val.to_string();
-                                if !reply_text.is_empty() {
-                                    let now_ms = SystemTime::now()
-                                        .duration_since(UNIX_EPOCH)
-                                        .map(|d| d.as_millis() as u64)
-                                        .unwrap_or(0);
-                                    let payload = NotificationReplyPayload {
-                                        notification_id: notif_id.clone(),
-                                        target_device_id: target_device_id.clone(),
-                                        reply_text,
-                                        timestamp_ms: now_ms,
-                                    };
-                                    let _ = app_clone.emit("airdock://notification-reply", payload);
+                                if let Ok(prop) = val.cast::<IPropertyValue>() {
+                                    if let Ok(hstr) = prop.GetString() {
+                                        let reply_text = hstr.to_string();
+                                        if !reply_text.is_empty() {
+                                            let now_ms = SystemTime::now()
+                                                .duration_since(UNIX_EPOCH)
+                                                .map(|d| d.as_millis() as u64)
+                                                .unwrap_or(0);
+                                            let payload = NotificationReplyPayload {
+                                                notification_id: notif_id.clone(),
+                                                target_device_id: target_device_id.clone(),
+                                                reply_text,
+                                                timestamp_ms: now_ms,
+                                            };
+                                            let _ = app_clone.emit("airdock://notification-reply", payload);
+                                        }
+                                    }
                                 }
                             }
                         }
