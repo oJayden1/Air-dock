@@ -1,0 +1,10 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/crates/*/target/
+src-tauri/gen/
+src-tauri/binaries/adb.exe
+src-tauri/binaries/AdbWinApi.dll
+src-tauri/binaries/AdbWinUsbApi.dll
+src-tauri/binaries/scrcpy-server
+.DS_Store
