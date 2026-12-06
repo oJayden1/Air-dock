@@ -84,6 +84,10 @@ pub enum MirrorInputEvent {
     Text {
         text: String,
     },
+    SystemAction {
+        /// "back" | "home" | "recents"
+        action: String,
+    },
 }
 
 /// Serializes a `MirrorInputEvent` into scrcpy control protocol binary bytes.
@@ -134,6 +138,21 @@ pub fn serialize_scrcpy_control(event: &MirrorInputEvent) -> Vec<u8> {
             buf.push(1u8);
             buf.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
             buf.extend_from_slice(bytes);
+            buf
+        }
+        MirrorInputEvent::SystemAction { action } => {
+            let keycode: u32 = match action.as_str() {
+                "back" => 4,    // KEYCODE_BACK
+                "home" => 3,    // KEYCODE_HOME
+                "recents" => 187, // KEYCODE_APP_SWITCH
+                _ => 0,
+            };
+            let mut buf = Vec::with_capacity(14);
+            buf.push(0u8);
+            buf.push(0u8);
+            buf.extend_from_slice(&keycode.to_be_bytes());
+            buf.extend_from_slice(&0u32.to_be_bytes());
+            buf.extend_from_slice(&0u32.to_be_bytes());
             buf
         }
     }

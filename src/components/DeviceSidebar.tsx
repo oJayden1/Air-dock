@@ -21,11 +21,12 @@ import {
   X,
 } from "lucide-react";
 import { isValidLocalUrl, type MediaAction } from "@/protocol/schema";
-import type { PeerDevice } from "@/services/transport";
+import type { LocalEndpoint, PeerDevice } from "@/services/transport";
 
 interface DeviceSidebarProps {
   devices: PeerDevice[];
   selectedDeviceId: string | null;
+  localEndpoint?: LocalEndpoint | null;
   onSelectDevice: (deviceId: string) => void;
   onRequestPair: (deviceId: string) => void;
   onUnpair: (deviceId: string) => void;
@@ -33,6 +34,7 @@ interface DeviceSidebarProps {
   onMediaControl: (deviceId: string, action: MediaAction) => void;
   onToggleClipboardPause?: (deviceId: string) => void;
   onSendUrl?: (deviceId: string, url: string) => void;
+  onConnectByIp?: (host: string, port: number) => void;
 }
 
 function TransportBadge({ transport }: { transport: PeerDevice["transport"] }) {
@@ -57,6 +59,7 @@ function TransportBadge({ transport }: { transport: PeerDevice["transport"] }) {
 export function DeviceSidebar({
   devices,
   selectedDeviceId,
+  localEndpoint,
   onSelectDevice,
   onRequestPair,
   onUnpair,
@@ -64,9 +67,11 @@ export function DeviceSidebar({
   onMediaControl,
   onToggleClipboardPause,
   onSendUrl,
+  onConnectByIp,
 }: DeviceSidebarProps) {
   const [openUrlDeviceId, setOpenUrlDeviceId] = useState<string | null>(null);
   const [urlDrafts, setUrlDrafts] = useState<Record<string, string>>({});
+  const [ipDraft, setIpDraft] = useState("");
 
   const paired = devices.filter((d) => d.paired);
   const discovered = devices.filter((d) => !d.paired);
@@ -78,12 +83,46 @@ export function DeviceSidebar({
           <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
             Paired Devices
           </h2>
-          <p className="text-[11px] text-slate-500">_localconnect._tcp.local</p>
+          <p className="text-[11px] text-slate-500">
+            {localEndpoint
+              ? `This device: ${localEndpoint.host}:${localEndpoint.port}`
+              : "_localconnect._tcp.local"}
+          </p>
         </div>
         <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs font-medium text-slate-300">
           {paired.length}
         </span>
       </div>
+
+      {onConnectByIp && (
+        <form
+          className="flex gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const raw = ipDraft.trim();
+            if (!raw) return;
+            const [host, portStr] = raw.split(":");
+            const port = portStr ? parseInt(portStr, 10) || 47821 : 47821;
+            onConnectByIp(host, port);
+            setIpDraft("");
+          }}
+        >
+          <input
+            type="text"
+            value={ipDraft}
+            onChange={(e) => setIpDraft(e.target.value)}
+            placeholder="Connect by IP (e.g. 192.168.1.42)"
+            className="min-w-0 flex-1 rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-1.5 font-mono text-[11px] text-slate-200 placeholder:text-slate-500 outline-none focus:border-sky-500"
+          />
+          <button
+            type="submit"
+            disabled={!ipDraft.trim()}
+            className="shrink-0 rounded-lg bg-slate-800 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-40"
+          >
+            Add IP
+          </button>
+        </form>
+      )}
 
       <div className="flex flex-1 flex-col gap-3 overflow-y-auto pr-1">
         {paired.length === 0 ? (

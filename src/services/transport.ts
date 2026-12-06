@@ -18,8 +18,12 @@ import type {
 export interface MirrorSessionInfo {
   wsUrl: string;
   codec: VideoCodec;
-  adbSerial: string;
-  scrcpyPort: number;
+  deviceId: string;
+}
+
+export interface LocalEndpoint {
+  host: string;
+  port: number;
 }
 
 export interface PeerDevice {
@@ -101,10 +105,9 @@ export interface TransportAdapter {
   sendMediaControl(targetDeviceId: string, action: MediaAction): Promise<void>;
   sendFile(targetDeviceId: string, file: File): Promise<void>;
   respondFileOffer(transferId: string, accept: boolean): Promise<void>;
-  adbPair(address: string, pairingCode: string): Promise<string>;
-  adbConnect(address: string): Promise<string>;
-  listAdbDevices(): Promise<string[]>;
-  startScreenMirror(adbSerial: string, codec: VideoCodec): Promise<MirrorSessionInfo>;
+  getLocalEndpoint(): Promise<LocalEndpoint>;
+  connectByIp(host: string, port: number): Promise<void>;
+  startScreenMirror(deviceId: string, codec: VideoCodec): Promise<MirrorSessionInfo>;
   sendMirrorInput(event: MirrorInputEvent): Promise<void>;
 }
 
@@ -249,28 +252,24 @@ export class TauriTransport implements TransportAdapter {
     });
   }
 
-  async adbPair(address: string, pairingCode: string): Promise<string> {
+  async getLocalEndpoint(): Promise<LocalEndpoint> {
     const { invoke } = await import("@tauri-apps/api/core");
-    return invoke<string>("adb_pair", { address, pairingCode });
+    return invoke<LocalEndpoint>("get_local_endpoint");
   }
 
-  async adbConnect(address: string): Promise<string> {
+  async connectByIp(host: string, port: number): Promise<void> {
     const { invoke } = await import("@tauri-apps/api/core");
-    return invoke<string>("adb_connect", { address });
-  }
-
-  async listAdbDevices(): Promise<string[]> {
-    const { invoke } = await import("@tauri-apps/api/core");
-    return invoke<string[]>("list_adb_devices");
+    const peer = await invoke<PeerDevice>("connect_by_ip", { host, port });
+    this.emit({ kind: "device_discovered", device: peer });
   }
 
   async startScreenMirror(
-    adbSerial: string,
+    deviceId: string,
     codec: VideoCodec
   ): Promise<MirrorSessionInfo> {
     const { invoke } = await import("@tauri-apps/api/core");
     return invoke<MirrorSessionInfo>("start_screen_mirror", {
-      adbSerial,
+      deviceId,
       codec,
     });
   }

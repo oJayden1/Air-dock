@@ -4,6 +4,7 @@ import { CheckCircle2, Circle, ExternalLink, ShieldCheck } from "lucide-react";
 export interface AndroidPermissionStatus {
   foregroundServiceRunning: boolean;
   notificationListenerEnabled: boolean;
+  accessibilityEnabled: boolean;
   dndOverrideGranted: boolean;
   phoneStateGranted: boolean;
   postNotificationsGranted: boolean;
@@ -40,6 +41,14 @@ export function AndroidOnboardingCard({
       granted: status.notificationListenerEnabled,
       actionLabel: "Grant Access",
       onClick: () => onGrantPermission("notification_listener"),
+    },
+    {
+      key: "accessibility",
+      title: "Remote Control (Accessibility)",
+      description: "Allows tap, drag, and Back/Home/Recents control from Windows (zero ADB).",
+      granted: status.accessibilityEnabled,
+      actionLabel: "Enable",
+      onClick: () => onGrantPermission("accessibility"),
     },
     {
       key: "dnd_policy",

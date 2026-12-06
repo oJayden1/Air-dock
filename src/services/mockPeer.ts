@@ -486,42 +486,58 @@ export class LoopbackMockTransport implements TransportAdapter {
     });
   }
 
-  async adbPair(address: string, pairingCode: string): Promise<string> {
+  async getLocalEndpoint(): Promise<{ host: string; port: number }> {
+    return { host: "192.168.1.15", port: 47821 };
+  }
+
+  async connectByIp(host: string, port: number): Promise<void> {
+    const trimmed = host.trim();
+    if (!trimmed) return;
+    const id = `ip-${trimmed}-${port}`;
+    const peer: PeerDevice = {
+      deviceId: id,
+      name: `Android (${trimmed})`,
+      platform: "android",
+      host: trimmed,
+      port,
+      transport: "wifi",
+      certFingerprint: "SHA256:4D:82:AA:10:C7:5E:91:04",
+      capabilities: [
+        "clipboard",
+        "notifications",
+        "ring",
+        "battery",
+        "url_open",
+        "media",
+        "file_transfer",
+        "screen_mirror",
+      ],
+      paired: false,
+      connected: false,
+    };
+    this.devices.set(id, peer);
+    this.emit({ kind: "device_discovered", device: { ...peer } });
     this.emit({
       kind: "log",
       level: "info",
-      message: `Mock Wireless ADB paired with ${address} (code ${pairingCode}).`,
+      message: `Added peer ${trimmed}:${port} via direct LAN IP.`,
     });
-    return `Successfully paired to ${address}`;
-  }
-
-  async adbConnect(address: string): Promise<string> {
-    this.emit({
-      kind: "log",
-      level: "info",
-      message: `Mock Wireless ADB connected to ${address}.`,
-    });
-    return `connected to ${address}`;
-  }
-
-  async listAdbDevices(): Promise<string[]> {
-    return ["mock-pixel-9-usb", "192.168.1.42:5555"];
   }
 
   async startScreenMirror(
-    adbSerial: string,
+    deviceId: string,
     codec: VideoCodec
   ): Promise<MirrorSessionInfo> {
+    const dev = this.devices.get(deviceId);
     this.emit({
       kind: "log",
       level: "info",
-      message: `Mock scrcpy stream started (${codec.toUpperCase()}) for ${adbSerial}.`,
+      message: `MediaProjection ${codec.toUpperCase()} stream started for ${dev?.name ?? deviceId} (zero ADB).`,
     });
     return {
       wsUrl: "",
       codec,
-      adbSerial,
-      scrcpyPort: 27183,
+      deviceId,
     };
   }
 
@@ -530,7 +546,13 @@ export class LoopbackMockTransport implements TransportAdapter {
       this.emit({
         kind: "log",
         level: "info",
-        message: `Forwarded touch down (${(event.x * 100).toFixed(0)}%, ${(event.y * 100).toFixed(0)}%) to Android.`,
+        message: `Dispatched touch (${(event.x * 100).toFixed(0)}%, ${(event.y * 100).toFixed(0)}%) via AccessibilityService.`,
+      });
+    } else if (event.kind === "system_action") {
+      this.emit({
+        kind: "log",
+        level: "info",
+        message: `Executed Android ${event.action.toUpperCase()} via AccessibilityService.`,
       });
     } else if (event.kind === "key" && event.action === 0) {
       this.emit({

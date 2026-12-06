@@ -13,6 +13,7 @@ pub struct AndroidBridgeStatus {
     pub dnd_override_granted: bool,
     pub phone_state_granted: bool,
     pub post_notifications_granted: bool,
+    pub accessibility_enabled: bool,
 }
 
 #[tauri::command]
@@ -26,6 +27,7 @@ fn get_android_bridge_status() -> AndroidBridgeStatus {
             dnd_override_granted: false,
             phone_state_granted: false,
             post_notifications_granted: false,
+            accessibility_enabled: false,
         }
     }
     #[cfg(not(target_os = "android"))]
@@ -37,6 +39,7 @@ fn get_android_bridge_status() -> AndroidBridgeStatus {
             dnd_override_granted: false,
             phone_state_granted: false,
             post_notifications_granted: false,
+            accessibility_enabled: false,
         }
     }
 }

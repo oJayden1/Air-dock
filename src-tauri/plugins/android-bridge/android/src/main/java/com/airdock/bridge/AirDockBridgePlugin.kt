@@ -10,14 +10,17 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.provider.Settings
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyManager
+import androidx.activity.result.ActivityResult
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.JSArray
@@ -155,6 +158,7 @@ class AirDockBridgePlugin(private val activity: Activity) : Plugin(activity) {
             put("dndOverrideGranted", dndGranted)
             put("phoneStateGranted", phoneGranted)
             put("postNotificationsGranted", postNotifGranted)
+            put("accessibilityEnabled", AirDockAccessibilityService.instance != null)
         }
         invoke.resolve(result)
     }
@@ -165,6 +169,9 @@ class AirDockBridgePlugin(private val activity: Activity) : Plugin(activity) {
         when (target) {
             "notification_listener" -> {
                 activity.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }
+            "accessibility" -> {
+                activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
             "dnd_policy" -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -244,6 +251,69 @@ class AirDockBridgePlugin(private val activity: Activity) : Plugin(activity) {
         }
         activity.startActivity(intent)
         invoke.resolve()
+    }
+
+    @Command
+    fun requestScreenStream(invoke: Invoke) {
+        val mpm = activity.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        startActivityForResult(invoke, mpm.createScreenCaptureIntent(), "onScreenCaptureResult")
+    }
+
+    @ActivityCallback
+    fun onScreenCaptureResult(invoke: Invoke, result: ActivityResult) {
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val svcIntent = Intent(activity, ScreenStreamService::class.java).apply {
+                putExtra(ScreenStreamService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(ScreenStreamService.EXTRA_RESULT_DATA, result.data)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                activity.startForegroundService(svcIntent)
+            } else {
+                activity.startService(svcIntent)
+            }
+            invoke.resolve(JSObject().apply { put("streaming", true) })
+        } else {
+            invoke.reject("Screen capture permission denied")
+        }
+    }
+
+    @Command
+    fun stopScreenStream(invoke: Invoke) {
+        val svcIntent = Intent(activity, ScreenStreamService::class.java).apply {
+            action = ScreenStreamService.ACTION_STOP
+        }
+        activity.startService(svcIntent)
+        invoke.resolve(JSObject().apply { put("streaming", false) })
+    }
+
+    @Command
+    fun performMirrorInput(invoke: Invoke) {
+        val svc = AirDockAccessibilityService.instance
+        if (svc == null) {
+            invoke.reject("Accessibility service not enabled")
+            return
+        }
+        val args = invoke.getArgs()
+        val kind = args.getString("kind", "")
+        when (kind) {
+            "touch" -> {
+                val action = args.getInteger("action", 0)
+                val x = args.getDouble("x", 0.5).toFloat()
+                val y = args.getDouble("y", 0.5).toFloat()
+                svc.handleTouch(action, x, y)
+            }
+            "system_action" -> {
+                val name = args.getString("action", "")
+                svc.handleSystemAction(name)
+            }
+        }
+        invoke.resolve()
+    }
+
+    fun emitScreenFrame(packet: ByteArray) {
+        val b64 = android.util.Base64.encodeToString(packet, android.util.Base64.NO_WRAP)
+        val payload = JSObject().apply { put("frameBase64", b64) }
+        trigger("screenFrame", payload)
     }
 
     fun emitMirroredNotification(

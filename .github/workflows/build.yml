@@ -38,21 +38,6 @@ jobs:
         with:
           workspaces: src-tauri
 
-      - name: Download Windows ADB & scrcpy-server
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path "src-tauri/binaries" | Out-Null
-
-          # Official Android Platform-Tools (adb.exe + required DLLs)
-          Invoke-WebRequest -Uri "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -OutFile "$env:TEMP\platform-tools.zip"
-          Expand-Archive -Path "$env:TEMP\platform-tools.zip" -DestinationPath "$env:TEMP\pt" -Force
-          Copy-Item "$env:TEMP\pt\platform-tools\adb.exe" -Destination "src-tauri/binaries/adb.exe" -Force
-          Copy-Item "$env:TEMP\pt\platform-tools\AdbWinApi.dll" -Destination "src-tauri/binaries/AdbWinApi.dll" -Force
-          Copy-Item "$env:TEMP\pt\platform-tools\AdbWinUsbApi.dll" -Destination "src-tauri/binaries/AdbWinUsbApi.dll" -Force
-
-          # Official scrcpy-server v2.7
-          Invoke-WebRequest -Uri "https://github.com/Genymobile/scrcpy/releases/download/v2.7/scrcpy-server-v2.7" -OutFile "src-tauri/binaries/scrcpy-server"
-
       - name: Install npm dependencies
         run: npm install
 

@@ -178,42 +178,78 @@ fn respond_file_offer(_transfer_id: String, _accept: bool) -> Result<(), String>
     Ok(())
 }
 
+// --- Direct LAN IP fallback (when router blocks multicast mDNS) ---
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalEndpointDto {
+    pub host: String,
+    pub port: u16,
+}
+
+#[tauri::command]
+fn get_local_endpoint() -> LocalEndpointDto {
+    let host = std::net::UdpSocket::bind("0.0.0.0:0")
+        .and_then(|sock| {
+            sock.connect("192.0.2.1:80")?;
+            sock.local_addr()
+        })
+        .map(|addr| addr.ip().to_string())
+        .unwrap_or_else(|_| "127.0.0.1".to_string());
+
+    LocalEndpointDto { host, port: 47821 }
+}
+
+#[tauri::command]
+fn connect_by_ip(
+    host: String,
+    port: u16,
+    state: State<'_, AppState>,
+) -> Result<PeerDeviceDto, String> {
+    let trimmed = host.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("Host IP cannot be empty".into());
+    }
+    let peer = PeerDeviceDto {
+        device_id: format!("ip-{trimmed}-{port}"),
+        name: format!("Peer ({trimmed})"),
+        platform: DevicePlatform::Android,
+        host: trimmed,
+        port,
+        transport: TransportKind::Wifi,
+        cert_fingerprint: "SHA256:PENDING".to_string(),
+        capabilities: vec![
+            Capability::Clipboard,
+            Capability::Notifications,
+            Capability::Ring,
+            Capability::Battery,
+            Capability::UrlOpen,
+            Capability::Media,
+            Capability::FileTransfer,
+            Capability::ScreenMirror,
+        ],
+        paired: false,
+        connected: false,
+        battery: None,
+    };
+    if let Ok(mut list) = state.devices.lock() {
+        if !list.iter().any(|d| d.device_id == peer.device_id) {
+            list.push(peer.clone());
+        }
+    }
+    Ok(peer)
+}
+
 // --- Desktop-only (Windows) commands: excluded from Android builds via #[cfg(desktop)] ---
 
 #[cfg(desktop)]
 #[tauri::command]
-async fn adb_pair(
-    app: tauri::AppHandle,
-    address: String,
-    pairing_code: String,
-) -> Result<String, String> {
-    ScrcpyManager::adb_pair(&app, &address, &pairing_code).await
-}
-
-#[cfg(desktop)]
-#[tauri::command]
-async fn adb_connect(app: tauri::AppHandle, address: String) -> Result<String, String> {
-    ScrcpyManager::adb_connect(&app, &address).await
-}
-
-#[cfg(desktop)]
-#[tauri::command]
-async fn list_adb_devices(app: tauri::AppHandle) -> Result<Vec<String>, String> {
-    ScrcpyManager::list_adb_devices(&app).await
-}
-
-#[cfg(desktop)]
-#[tauri::command]
 async fn start_screen_mirror(
-    app: tauri::AppHandle,
     state: State<'_, AppState>,
-    adb_serial: String,
+    device_id: String,
     codec: VideoCodec,
 ) -> Result<MirrorSessionInfo, String> {
-    state
-        .scrcpy_manager
-        .start_mirror(&app, adb_serial, codec)
-        .await
+    state.scrcpy_manager.start_mirror(device_id, codec).await
 }
 
 #[cfg(desktop)]
@@ -287,6 +323,8 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder.invoke_handler(tauri::generate_handler![
         get_local_devices,
+        get_local_endpoint,
+        connect_by_ip,
         start_pairing,
         verify_pairing_pin,
         unpair_device,
@@ -297,9 +335,6 @@ pub fn run() {
         send_media_control,
         send_file_bytes,
         respond_file_offer,
-        adb_pair,
-        adb_connect,
-        list_adb_devices,
         start_screen_mirror,
         send_mirror_input,
         write_local_clipboard,
@@ -311,6 +346,8 @@ pub fn run() {
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![
         get_local_devices,
+        get_local_endpoint,
+        connect_by_ip,
         start_pairing,
         verify_pairing_pin,
         unpair_device,

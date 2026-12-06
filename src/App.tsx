@@ -17,6 +17,7 @@ import {
   isTauriRuntime,
   TauriTransport,
   type FileTransferItem,
+  type LocalEndpoint,
   type PeerDevice,
   type TransportAdapter,
 } from "@/services/transport";
@@ -42,6 +43,7 @@ interface PendingPairState {
 export function App() {
   const [mockMode, setMockMode] = useState<boolean>(() => !isTauriRuntime());
   const [devices, setDevices] = useState<PeerDevice[]>([]);
+  const [localEndpoint, setLocalEndpoint] = useState<LocalEndpoint | null>(null);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
   const [clipboardItems, setClipboardItems] = useState<ClipboardSyncPayload[]>([]);
   const [notifications, setNotifications] = useState<NotificationPushPayload[]>([]);
@@ -51,6 +53,7 @@ export function App() {
   const [androidPerms, setAndroidPerms] = useState<AndroidPermissionStatus>({
     foregroundServiceRunning: false,
     notificationListenerEnabled: false,
+    accessibilityEnabled: false,
     dndOverrideGranted: false,
     phoneStateGranted: false,
     postNotificationsGranted: false,
@@ -169,7 +172,9 @@ export function App() {
       }
     });
 
-    void adapter.start();
+    void adapter.start().then(() => {
+      void adapter.getLocalEndpoint().then(setLocalEndpoint).catch(() => {});
+    });
 
     return () => {
       unsubscribe();
@@ -305,6 +310,7 @@ export function App() {
           <DeviceSidebar
             devices={devices}
             selectedDeviceId={selectedDevice?.deviceId ?? null}
+            localEndpoint={localEndpoint}
             onSelectDevice={setSelectedDeviceId}
             onRequestPair={(id) => void transportRef.current?.requestPair(id)}
             onUnpair={(id) => void transportRef.current?.unpair(id)}
@@ -318,6 +324,9 @@ export function App() {
               void transportRef.current?.toggleClipboardPause(id)
             }
             onSendUrl={(id, url) => void transportRef.current?.sendUrl(id, url)}
+            onConnectByIp={(host, port) =>
+              void transportRef.current?.connectByIp(host, port)
+            }
           />
         </div>
 
@@ -335,6 +344,8 @@ export function App() {
                   ...p,
                   notificationListenerEnabled:
                     perm === "notification_listener" ? true : p.notificationListenerEnabled,
+                  accessibilityEnabled:
+                    perm === "accessibility" ? true : p.accessibilityEnabled,
                   dndOverrideGranted:
                     perm === "dnd_policy" ? true : p.dndOverrideGranted,
                   phoneStateGranted:
@@ -399,14 +410,8 @@ export function App() {
                 selectedDevice={selectedDevice}
                 isWindowsHost={isWindowsHost}
                 mockMode={mockMode}
-                onAdbPair={(addr, code) =>
-                  transportRef.current!.adbPair(addr, code)
-                }
-                onAdbConnect={(addr) =>
-                  transportRef.current!.adbConnect(addr)
-                }
-                onStartMirror={(serial, codec) =>
-                  transportRef.current!.startScreenMirror(serial, codec)
+                onStartMirror={(deviceId, codec) =>
+                  transportRef.current!.startScreenMirror(deviceId, codec)
                 }
                 onSendInput={(evt) =>
                   transportRef.current!.sendMirrorInput(evt)

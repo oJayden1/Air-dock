@@ -130,6 +130,10 @@ export type MirrorInputEvent =
   | {
       kind: "text";
       text: string;
+    }
+  | {
+      kind: "system_action";
+      action: "back" | "home" | "recents";
     };
 
 /**

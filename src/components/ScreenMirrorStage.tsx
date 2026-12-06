@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  ArrowLeft,
+  Home,
+  Layers,
   MonitorSmartphone,
   MousePointerClick,
   Play,
   Square,
-  Wifi,
 } from "lucide-react";
 import type { MirrorInputEvent, VideoCodec } from "@/protocol/schema";
 import type { MirrorSessionInfo, PeerDevice } from "@/services/transport";
@@ -13,9 +15,7 @@ interface ScreenMirrorStageProps {
   selectedDevice: PeerDevice | null;
   isWindowsHost: boolean;
   mockMode: boolean;
-  onAdbPair: (address: string, pairingCode: string) => Promise<string>;
-  onAdbConnect: (address: string) => Promise<string>;
-  onStartMirror: (adbSerial: string, codec: VideoCodec) => Promise<MirrorSessionInfo>;
+  onStartMirror: (deviceId: string, codec: VideoCodec) => Promise<MirrorSessionInfo>;
   onSendInput: (event: MirrorInputEvent) => Promise<void>;
 }
 
@@ -23,16 +23,12 @@ export function ScreenMirrorStage({
   selectedDevice,
   isWindowsHost,
   mockMode,
-  onAdbPair,
-  onAdbConnect,
   onStartMirror,
   onSendInput,
 }: ScreenMirrorStageProps) {
   const [mirrorActive, setMirrorActive] = useState(false);
   const [inputControl, setInputControl] = useState(true);
   const [codec, setCodec] = useState<VideoCodec>("h264");
-  const [adbAddress, setAdbAddress] = useState("192.168.1.42:5555");
-  const [pairingCode, setPairingCode] = useState("");
   const [session, setSession] = useState<MirrorSessionInfo | null>(null);
   const [pointerDown, setPointerDown] = useState(false);
 
@@ -41,7 +37,7 @@ export function ScreenMirrorStage({
   const stageEnabled = isWindowsHost || mockMode;
   const canStream = stageEnabled && Boolean(selectedDevice?.paired);
 
-  // WebCodecs VideoDecoder loop when connected to a live scrcpy WebSocket
+  // WebCodecs VideoDecoder loop when connected to a live MediaProjection WebSocket
   useEffect(() => {
     if (!mirrorActive || !session?.wsUrl) return;
     if (typeof VideoDecoder === "undefined") return;
@@ -101,8 +97,8 @@ export function ScreenMirrorStage({
       setSession(null);
       return;
     }
-    const serial = selectedDevice?.deviceId ?? adbAddress;
-    const info = await onStartMirror(serial, codec);
+    if (!selectedDevice) return;
+    const info = await onStartMirror(selectedDevice.deviceId, codec);
     setSession(info);
     setMirrorActive(true);
   };
@@ -136,7 +132,7 @@ export function ScreenMirrorStage({
               Screen Mirror Stage
             </h2>
             <p className="text-[11px] text-slate-400">
-              Windows-only • WebCodecs {codec.toUpperCase()} over local ADB/scrcpy
+              Windows-only • App-to-app MediaProjection {codec.toUpperCase()} (zero ADB)
             </p>
           </div>
         </div>
@@ -190,41 +186,6 @@ export function ScreenMirrorStage({
         </div>
       </div>
 
-      {/* Wireless ADB Pair / Connect Bar */}
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-2.5 py-2">
-        <Wifi className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-        <input
-          type="text"
-          value={adbAddress}
-          onChange={(e) => setAdbAddress(e.target.value)}
-          placeholder="IP:Port (192.168.1.42:5555)"
-          className="min-w-[140px] flex-1 rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 font-mono text-[11px] text-slate-200 outline-none focus:border-sky-500"
-        />
-        <input
-          type="text"
-          value={pairingCode}
-          onChange={(e) => setPairingCode(e.target.value)}
-          placeholder="Pair code"
-          className="w-24 rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 font-mono text-[11px] text-slate-200 outline-none focus:border-sky-500"
-        />
-        <button
-          type="button"
-          disabled={!adbAddress.trim() || !pairingCode.trim()}
-          onClick={() => void onAdbPair(adbAddress, pairingCode)}
-          className="rounded-lg bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40"
-        >
-          ADB Pair
-        </button>
-        <button
-          type="button"
-          disabled={!adbAddress.trim()}
-          onClick={() => void onAdbConnect(adbAddress)}
-          className="rounded-lg bg-sky-500/20 px-2 py-1 text-[11px] font-medium text-sky-300 hover:bg-sky-500/30 disabled:opacity-40"
-        >
-          ADB Connect
-        </button>
-      </div>
-
       {/* Stage Canvas */}
       <div
         tabIndex={0}
@@ -247,7 +208,7 @@ export function ScreenMirrorStage({
           </div>
         ) : !selectedDevice?.paired ? (
           <p className="text-xs text-slate-500">
-            Select and pair a device to launch the screen mirror stage.
+            Select and pair an Android device to launch the screen mirror stage.
           </p>
         ) : mirrorActive ? (
           session?.wsUrl ? (
@@ -283,10 +244,10 @@ export function ScreenMirrorStage({
               <div className="flex w-full items-center justify-between text-[11px] text-slate-400">
                 <span className="inline-flex items-center gap-1.5 font-mono text-emerald-400">
                   <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-                  LIVE • 1080×2400 @ 60fps ({codec.toUpperCase()})
+                  LIVE • 720×1600 @ 60fps ({codec.toUpperCase()})
                 </span>
                 <span className="font-mono">
-                  {selectedDevice.transport.toUpperCase()} • 0.8ms RTT
+                  {selectedDevice.transport.toUpperCase()} • MediaProjection
                 </span>
               </div>
 
@@ -299,12 +260,12 @@ export function ScreenMirrorStage({
                   <div className="h-1 w-6 rounded-full bg-slate-700" />
                 </div>
                 <p className="text-xs text-slate-400">
-                  WebCodecs stage ({inputControl ? "Click/Keyboard forwarded" : "View only"})
+                  WebCodecs stage ({inputControl ? "Tap/Drag via Accessibility" : "View only"})
                 </p>
               </div>
 
               <div className="text-[11px] text-slate-500">
-                Direct local socket • Zero cloud relay
+                Direct local WebSocket • Zero ADB / Zero cloud relay
               </div>
             </div>
           )
@@ -314,12 +275,39 @@ export function ScreenMirrorStage({
               Ready to mirror {selectedDevice.name}
             </p>
             <p className="mt-1 text-[11px] text-slate-500">
-              Click Start Mirror to stream {codec.toUpperCase()} over{" "}
-              {selectedDevice.transport.toUpperCase()} / ADB
+              Click Start Mirror to request native screen capture over{" "}
+              {selectedDevice.transport.toUpperCase()}
             </p>
           </div>
         )}
       </div>
+
+      {/* Android Navigation Bar (Back / Home / Recents) when mirroring */}
+      {mirrorActive && inputControl && (
+        <div className="flex items-center justify-center gap-3 rounded-xl border border-slate-800 bg-slate-950/70 py-1.5">
+          <button
+            type="button"
+            onClick={() => void onSendInput({ kind: "system_action", action: "back" })}
+            className="inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-medium text-slate-300 hover:bg-slate-800"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Back
+          </button>
+          <button
+            type="button"
+            onClick={() => void onSendInput({ kind: "system_action", action: "home" })}
+            className="inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-medium text-slate-300 hover:bg-slate-800"
+          >
+            <Home className="h-3.5 w-3.5" /> Home
+          </button>
+          <button
+            type="button"
+            onClick={() => void onSendInput({ kind: "system_action", action: "recents" })}
+            className="inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-medium text-slate-300 hover:bg-slate-800"
+          >
+            <Layers className="h-3.5 w-3.5" /> Recents
+          </button>
+        </div>
+      )}
     </section>
   );
 }
